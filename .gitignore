@@ -1,0 +1,9 @@
+*.o
+*.a
+*.so
+tundra-ip
+/build/
+
+*.swp
+*~
+.DS_Store
