@@ -7,3 +7,5 @@ tundra-ip
 *.swp
 *~
 .DS_Store
+
+.cache/
