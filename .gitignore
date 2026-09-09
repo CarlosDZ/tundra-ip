@@ -4,6 +4,8 @@
 tundra-ip
 /build/
 
+/out/
+
 *.swp
 *~
 .DS_Store
