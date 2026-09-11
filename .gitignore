@@ -5,6 +5,7 @@ tundra-ip
 /build/
 
 /out/
+compile_commands.json
 
 *.swp
 *~
