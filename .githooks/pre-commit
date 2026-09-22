@@ -1,0 +1,15 @@
+#!/bin/bash
+set -e
+
+METAPKG=metapkg
+TEMPLATE=template
+
+metaver=$(grep '^version=' "$METAPKG" | cut -d= -f2)
+
+ver="${metaver%_*}"
+rev="${metaver##*_}"
+
+sed -i "s/^version=.*/version=${ver}/" "$TEMPLATE"
+sed -i "s/^revision=.*/revision=${rev}/" "$TEMPLATE"
+
+git add "$TEMPLATE"
