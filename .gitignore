@@ -7,6 +7,7 @@ tundra-ip
 /out/
 compile_commands.json
 /scripts/
+*.d
 
 *.swp
 *~
