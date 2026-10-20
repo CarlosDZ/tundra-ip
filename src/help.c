@@ -27,11 +27,13 @@ static const struct action_help addr_actions[] = {
 };
 
 static const struct action_help route_actions[] = {
-    {"route show [--verbose] [--local]"},
-    {"route add <net>/<prefix> [via <gw>] on <interface> [metric <n>]"},
-    {"route replace <net>/<prefix> [via <gw>] on <interface> [metric <n>]"},
-    {"route del <net>/<prefix> [on <interface>]"},
-    {"route flush on <interface> [--all]"},
+    {"route show [--verbose] [--local] [table <id>|all]"},
+    {"route add <net>/<prefix> [via <gw>] on <interface> [metric <n>] [table "
+     "<id>] [src <ip>]"},
+    {"route replace <net>/<prefix> [via <gw>] on <interface> [metric <n>] "
+     "[table <id>] [src <ip>]"},
+    {"route del <net>/<prefix> [on <interface>] [table <id>]"},
+    {"route flush on <interface> [table <id>] [--all]"},
 };
 
 static const struct action_help link_actions[] = {

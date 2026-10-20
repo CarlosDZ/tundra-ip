@@ -29,13 +29,18 @@ static const char *table_name(int table) {
 }
 
 static int route_visible(const struct route_entry *r, int idx, int only_table,
-                         int verbose, int local) {
+                         int verbose, int local, int user_table) {
 	if (r->oif != idx)
 		return 0;
 	if (!route_family_shown(r->family, verbose))
 		return 0;
-	if (!route_table_shown(r->table, verbose, local))
-		return 0;
+	if (user_table == -1) {
+		if (!route_table_shown(r->table, verbose, local))
+			return 0;
+	} else if (user_table >= 0) {
+		if (r->table != user_table)
+			return 0;
+	}
 	if (only_table != -1 && r->table != only_table)
 		return 0;
 	return 1;
@@ -85,14 +90,31 @@ static void print_one_route(const struct route_entry *r, int verbose,
 	printf("\n");
 }
 
+static int no_iface_visible(const struct route_entry *r, int only_table,
+                            int verbose, int local, int user_table) {
+	if (r->oif != -1)
+		return 0;
+	if (!route_family_shown(r->family, verbose))
+		return 0;
+	if (user_table == -1) {
+		if (!route_table_shown(r->table, verbose, local))
+			return 0;
+	} else if (user_table >= 0) {
+		if (r->table != user_table)
+			return 0;
+	}
+	if (only_table != -1 && r->table != only_table)
+		return 0;
+	return 1;
+}
+
 static void print_no_iface(int only_table, struct route_table *routes,
-                           int verbose, int local, const char *indent) {
+                           int verbose, int local, const char *indent,
+                           int user_table) {
 	int has = 0;
 	for (int j = 0; j < routes->count; j++) {
-		struct route_entry *r = &routes->items[j];
-		if (r->oif == -1 && route_table_shown(r->table, verbose, local) &&
-		    route_family_shown(r->family, verbose) &&
-		    (only_table == -1 || r->table == only_table)) {
+		if (no_iface_visible(&routes->items[j], only_table, verbose, local,
+		                     user_table)) {
 			has = 1;
 			break;
 		}
@@ -104,22 +126,21 @@ static void print_no_iface(int only_table, struct route_table *routes,
 
 	for (int j = 0; j < routes->count; j++) {
 		struct route_entry *r = &routes->items[j];
-		if (r->oif == -1 && route_table_shown(r->table, verbose, local) &&
-		    route_family_shown(r->family, verbose) &&
-		    (only_table == -1 || r->table == only_table))
+		if (no_iface_visible(r, only_table, verbose, local, user_table))
 			print_one_route(r, verbose, indent);
 	}
 }
 
 static void print_routes_by_iface(int only_table, struct iface_table *ifaces,
                                   struct route_table *routes, int verbose,
-                                  int local, const char *indent) {
+                                  int local, const char *indent,
+                                  int user_table) {
 	for (int i = 0; i < ifaces->count; i++) {
 		int idx = ifaces->items[i].index;
 		int has = 0;
 		for (int j = 0; j < routes->count; j++) {
 			if (route_visible(&routes->items[j], idx, only_table, verbose,
-			                  local)) {
+			                  local, user_table)) {
 				has = 1;
 				break;
 			}
@@ -131,13 +152,13 @@ static void print_routes_by_iface(int only_table, struct iface_table *ifaces,
 
 		for (int j = 0; j < routes->count; j++) {
 			struct route_entry *r = &routes->items[j];
-			if (route_visible(r, idx, only_table, verbose, local))
+			if (route_visible(r, idx, only_table, verbose, local, user_table))
 				print_one_route(r, verbose, indent);
 		}
 	}
 }
 
-int route_show(int verbose, int local) {
+int route_show(int verbose, int local, int table) {
 	struct iface_table ifaces;
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
@@ -157,8 +178,13 @@ int route_show(int verbose, int local) {
 	int ntables = 0;
 	for (int j = 0; j < routes.count; j++) {
 		struct route_entry *r = &routes.items[j];
-		if (!route_table_shown(r->table, verbose, local))
-			continue;
+		if (table == -1) {
+			if (!route_table_shown(r->table, verbose, local))
+				continue;
+		} else if (table >= 0) {
+			if (r->table != table)
+				continue;
+		}
 		if (!route_family_shown(r->family, verbose))
 			continue;
 		int seen = 0;
@@ -172,14 +198,14 @@ int route_show(int verbose, int local) {
 	}
 
 	if (ntables <= 1) {
-		print_routes_by_iface(-1, &ifaces, &routes, verbose, local, "");
-		print_no_iface(-1, &routes, verbose, local, "");
+		print_routes_by_iface(-1, &ifaces, &routes, verbose, local, "", table);
+		print_no_iface(-1, &routes, verbose, local, "", table);
 	} else {
 		for (int t = 0; t < ntables; t++) {
 			printf("%s:\n", table_name(tables[t]));
 			print_routes_by_iface(tables[t], &ifaces, &routes, verbose, local,
-			                      "\t");
-			print_no_iface(tables[t], &routes, verbose, local, "\t");
+			                      "\t", table);
+			print_no_iface(tables[t], &routes, verbose, local, "\t", table);
 		}
 	}
 
@@ -189,7 +215,7 @@ int route_show(int verbose, int local) {
 }
 
 int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
-              int has_metric, unsigned int metric, int replace) {
+              int replace, const struct route_opts *opts) {
 	struct iface_table ifaces;
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
@@ -226,6 +252,16 @@ int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
 		}
 	}
 
+	struct in_addr srcaddr;
+	if (opts->has_src) {
+		if (inet_pton(AF_INET, opts->src, &srcaddr) != 1) {
+			fprintf(stderr, "invalid source: %s\n", opts->src);
+			return -1;
+		}
+	}
+
+	unsigned int table = opts->has_table ? opts->table : RT_TABLE_MAIN;
+
 	char buf[256];
 	memset(buf, 0, sizeof(buf));
 
@@ -239,7 +275,7 @@ int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
 	struct rtmsg *rtm = NLMSG_DATA(nlh);
 	rtm->rtm_family = AF_INET;
 	rtm->rtm_dst_len = is_default ? 0 : dst_len;
-	rtm->rtm_table = RT_TABLE_MAIN;
+	rtm->rtm_table = (table <= 255) ? table : RT_TABLE_UNSPEC;
 	rtm->rtm_protocol = RTPROT_STATIC;
 	rtm->rtm_scope = has_gw ? RT_SCOPE_UNIVERSE : RT_SCOPE_LINK;
 	rtm->rtm_type = RTN_UNICAST;
@@ -253,14 +289,21 @@ int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
 	int oif = ifindex;
 	netlink_add_attr(nlh, sizeof(buf), RTA_OIF, &oif, sizeof(oif));
 
-	if (has_metric)
-		netlink_add_attr(nlh, sizeof(buf), RTA_PRIORITY, &metric,
-		                 sizeof(metric));
+	netlink_add_attr(nlh, sizeof(buf), RTA_TABLE, &table, sizeof(table));
+
+	if (opts->has_metric)
+		netlink_add_attr(nlh, sizeof(buf), RTA_PRIORITY, &opts->metric,
+		                 sizeof(opts->metric));
+
+	if (opts->has_src)
+		netlink_add_attr(nlh, sizeof(buf), RTA_PREFSRC, &srcaddr,
+		                 sizeof(srcaddr));
 
 	return netlink_send_change(nlh);
 }
 
-int route_del(const char *dst, int dst_len, const char *ifname, int table) {
+int route_del(const char *dst, int dst_len, const char *ifname,
+              const struct route_opts *opts) {
 	int is_default = (dst == NULL);
 
 	struct in_addr dstaddr;
@@ -291,6 +334,8 @@ int route_del(const char *dst, int dst_len, const char *ifname, int table) {
 		}
 	}
 
+	unsigned int table = opts->has_table ? opts->table : RT_TABLE_MAIN;
+
 	char buf[256];
 	memset(buf, 0, sizeof(buf));
 
@@ -302,11 +347,14 @@ int route_del(const char *dst, int dst_len, const char *ifname, int table) {
 	struct rtmsg *rtm = NLMSG_DATA(nlh);
 	rtm->rtm_family = AF_INET;
 	rtm->rtm_dst_len = is_default ? 0 : dst_len;
-	rtm->rtm_table = table;
+	rtm->rtm_table = (table <= 255) ? table : RT_TABLE_UNSPEC;
 	rtm->rtm_scope = RT_SCOPE_NOWHERE;
 
 	if (!is_default)
 		netlink_add_attr(nlh, sizeof(buf), RTA_DST, &dstaddr, sizeof(dstaddr));
+
+	netlink_add_attr(nlh, sizeof(buf), RTA_TABLE, &table, sizeof(table));
+
 	if (ifindex != -1) {
 		int oif = ifindex;
 		netlink_add_attr(nlh, sizeof(buf), RTA_OIF, &oif, sizeof(oif));
@@ -315,7 +363,7 @@ int route_del(const char *dst, int dst_len, const char *ifname, int table) {
 	return netlink_send_change(nlh);
 }
 
-int route_flush(const char *ifname, int all) {
+int route_flush(const char *ifname, int all, int table) {
 	struct iface_table ifaces;
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
@@ -348,11 +396,18 @@ int route_flush(const char *ifname, int all) {
 			continue;
 		if (r->family != AF_INET)
 			continue;
-		if (!all && r->table != RT_TABLE_MAIN)
+		if (table >= 0) {
+			if (r->table != table)
+				continue;
+		} else if (!all && r->table != RT_TABLE_MAIN) {
 			continue;
+		}
 
 		const char *dst = (r->dst[0] == '\0') ? NULL : r->dst;
-		if (route_del(dst, r->dst_len, ifname, r->table) < 0)
+		struct route_opts opts = {0};
+		opts.has_table = 1;
+		opts.table = r->table;
+		if (route_del(dst, r->dst_len, ifname, &opts) < 0)
 			ret = -1;
 	}
 

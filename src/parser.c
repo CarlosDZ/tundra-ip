@@ -56,9 +56,29 @@ static int cmd_addr_show(int flags, char **args, int nargs) {
 }
 
 static int cmd_route_show(int flags, char **args, int nargs) {
-	(void)args;
-	(void)nargs;
-	return route_show(flags & FLAG_VERBOSE, flags & FLAG_LOCAL) < 0 ? 1 : 0;
+	int table = -1;
+
+	for (int i = 0; i < nargs; i++) {
+		if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
+			i++;
+			if (strcmp(args[i], "all") == 0) {
+				table = -2;
+			} else {
+				unsigned int t;
+				if (parse_uint(args[i], 0, 0x7FFFFFFF, &t) < 0) {
+					fprintf(stderr, "invalid table: %s\n", args[i]);
+					return 1;
+				}
+				table = (int)t;
+			}
+		} else {
+			fprintf(stderr, "unexpected argument: %s\n", args[i]);
+			return 1;
+		}
+	}
+
+	return route_show(flags & FLAG_VERBOSE, flags & FLAG_LOCAL, table) < 0 ? 1
+	                                                                       : 0;
 }
 
 static int cmd_status(int flags, char **args, int nargs) {
@@ -232,7 +252,7 @@ static int cmd_link_set_mac(int flags, char **args, int nargs) {
 static int parse_route_args(char **args, int nargs, const char **dst_out,
                             char *netbuf, size_t netsize, int *prefix_out,
                             const char **gw_out, const char **if_out,
-                            int *has_metric_out, unsigned int *metric_out) {
+                            struct route_opts *opts) {
 	if (nargs < 1)
 		return -1;
 
@@ -249,8 +269,6 @@ static int parse_route_args(char **args, int nargs, const char **dst_out,
 
 	*gw_out = NULL;
 	*if_out = NULL;
-	*has_metric_out = 0;
-	*metric_out = 0;
 
 	for (int i = 1; i < nargs; i++) {
 		if (strcmp(args[i], "via") == 0 && i + 1 < nargs) {
@@ -258,11 +276,20 @@ static int parse_route_args(char **args, int nargs, const char **dst_out,
 		} else if (strcmp(args[i], "on") == 0 && i + 1 < nargs) {
 			*if_out = args[++i];
 		} else if (strcmp(args[i], "metric") == 0 && i + 1 < nargs) {
-			if (parse_uint(args[++i], 0, 0xFFFFFFFF, metric_out) < 0) {
+			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts->metric) < 0) {
 				fprintf(stderr, "invalid metric: %s\n", args[i]);
 				return -2;
 			}
-			*has_metric_out = 1;
+			opts->has_metric = 1;
+		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts->table) < 0) {
+				fprintf(stderr, "invalid table: %s\n", args[i]);
+				return -2;
+			}
+			opts->has_table = 1;
+		} else if (strcmp(args[i], "src") == 0 && i + 1 < nargs) {
+			opts->src = args[++i];
+			opts->has_src = 1;
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
 			return -2;
@@ -288,21 +315,20 @@ static int cmd_route_add(int flags, char **args, int nargs) {
 	char netbuf[64];
 	const char *gw;
 	const char *ifname;
-	int has_metric;
-	unsigned int metric;
+	struct route_opts opts = {0};
 
 	int r = parse_route_args(args, nargs, &dst, netbuf, sizeof(netbuf), &prefix,
-	                         &gw, &ifname, &has_metric, &metric);
+	                         &gw, &ifname, &opts);
 	if (r == -1) {
-		fprintf(stderr, "usage: tundra-ip route add <net>/<prefix>|default "
-		                "[via <gw>] on <interface> [metric <n>]\n");
+		fprintf(stderr,
+		        "usage: tundra-ip route add <net>/<prefix>|default [via <gw>] "
+		        "on <interface> [metric <n>] [table <id>] [src <ip>]\n");
 		return 1;
 	}
 	if (r < 0)
 		return 1;
 
-	return route_add(dst, prefix, gw, ifname, has_metric, metric, 0) < 0 ? 1
-	                                                                     : 0;
+	return route_add(dst, prefix, gw, ifname, 0, &opts) < 0 ? 1 : 0;
 }
 
 static int cmd_route_replace(int flags, char **args, int nargs) {
@@ -312,29 +338,28 @@ static int cmd_route_replace(int flags, char **args, int nargs) {
 	char netbuf[64];
 	const char *gw;
 	const char *ifname;
-	int has_metric;
-	unsigned int metric;
+	struct route_opts opts = {0};
 
 	int r = parse_route_args(args, nargs, &dst, netbuf, sizeof(netbuf), &prefix,
-	                         &gw, &ifname, &has_metric, &metric);
+	                         &gw, &ifname, &opts);
 	if (r == -1) {
 		fprintf(stderr, "usage: tundra-ip route replace <net>/<prefix>|default "
-		                "[via <gw>] on <interface> [metric <n>]\n");
+		                "[via <gw>] on <interface> [metric <n>] [table <id>] "
+		                "[src <ip>]\n");
 		return 1;
 	}
 	if (r < 0)
 		return 1;
 
-	return route_add(dst, prefix, gw, ifname, has_metric, metric, 1) < 0 ? 1
-	                                                                     : 0;
+	return route_add(dst, prefix, gw, ifname, 1, &opts) < 0 ? 1 : 0;
 }
 
 static int cmd_route_del(int flags, char **args, int nargs) {
 	(void)flags;
 
 	if (nargs < 1) {
-		fprintf(stderr, "usage: tundra-ip route del <net>/<prefix>|default [on "
-		                "<interface>]\n");
+		fprintf(stderr, "usage: tundra-ip route del <net>/<prefix>|default "
+		                "[on <interface>] [table <id>]\n");
 		return 1;
 	}
 
@@ -351,26 +376,51 @@ static int cmd_route_del(int flags, char **args, int nargs) {
 	}
 
 	const char *ifname = NULL;
+	struct route_opts opts = {0};
 	for (int i = 1; i < nargs; i++) {
 		if (strcmp(args[i], "on") == 0 && i + 1 < nargs) {
 			ifname = args[++i];
+		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts.table) < 0) {
+				fprintf(stderr, "invalid table: %s\n", args[i]);
+				return 1;
+			}
+			opts.has_table = 1;
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
 			return 1;
 		}
 	}
 
-	return route_del(dst, prefix, ifname, RT_TABLE_MAIN) < 0 ? 1 : 0;
+	return route_del(dst, prefix, ifname, &opts) < 0 ? 1 : 0;
 }
 
 static int cmd_route_flush(int flags, char **args, int nargs) {
-	if (nargs != 2 || strcmp(args[0], "on") != 0) {
-		fprintf(stderr,
-		        "usage: tundra-ip route flush on <interface> [--all]\n");
+	if (nargs < 2 || strcmp(args[0], "on") != 0) {
+		fprintf(stderr, "usage: tundra-ip route flush on <interface> "
+		                "[table <id>] [--all]\n");
 		return 1;
 	}
+
+	const char *ifname = args[1];
+	int table = -1;
+
+	for (int i = 2; i < nargs; i++) {
+		if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
+			unsigned int t;
+			if (parse_uint(args[++i], 0, 0x7FFFFFFF, &t) < 0) {
+				fprintf(stderr, "invalid table: %s\n", args[i]);
+				return 1;
+			}
+			table = (int)t;
+		} else {
+			fprintf(stderr, "unexpected argument: %s\n", args[i]);
+			return 1;
+		}
+	}
+
 	int all = (flags & FLAG_ALL) ? 1 : 0;
-	return route_flush(args[1], all) < 0 ? 1 : 0;
+	return route_flush(ifname, all, table) < 0 ? 1 : 0;
 }
 
 struct flag_def {
