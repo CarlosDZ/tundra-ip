@@ -1,6 +1,6 @@
 name=tundra-ip
 author=CarlosDZ
-version=1.5_0
+version=1.6_0
 v_date=2026-10-20
 license=GLP-3.0-or-later
 description=Low-level network configuration tool developed for Tundra OS

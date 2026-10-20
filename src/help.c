@@ -47,11 +47,18 @@ static const struct action_help status_actions[] = {
     {"status [--verbose] [--local]"},
 };
 
+static const struct action_help rule_actions[] = {
+    {"rule show"},
+    {"rule add from <prefix> table <id> [priority <n>]"},
+    {"rule del from <prefix> table <id> [priority <n>]"},
+};
+
 static const struct object_help help_tree[] = {
     {"status", "unified per-interface network view", status_actions,
      ARR_SIZE(status_actions)},
     {"addr", "manage addresses", addr_actions, ARR_SIZE(addr_actions)},
     {"route", "manage routes", route_actions, ARR_SIZE(route_actions)},
+    {"rule", "manage routing rules", rule_actions, ARR_SIZE(rule_actions)},
     {"link", "manage interfaces", link_actions, ARR_SIZE(link_actions)},
 };
 

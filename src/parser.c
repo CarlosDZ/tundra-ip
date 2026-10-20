@@ -423,6 +423,112 @@ static int cmd_route_flush(int flags, char **args, int nargs) {
 	return route_flush(ifname, all, table) < 0 ? 1 : 0;
 }
 
+static int parse_from(const char *arg, char *ip_out, size_t size,
+                      int *prefix_out) {
+	const char *slash = strchr(arg, '/');
+	if (slash == NULL) {
+		snprintf(ip_out, size, "%s", arg);
+		*prefix_out = 32;
+		return 0;
+	}
+	return split_prefix(arg, ip_out, size, prefix_out);
+}
+
+static int cmd_rule_add(int flags, char **args, int nargs) {
+	(void)flags;
+
+	char ip[64];
+	int prefix = 0;
+	int have_from = 0;
+	unsigned int table = 0;
+	int have_table = 0;
+	struct rule_opts opts = {0};
+
+	for (int i = 0; i < nargs; i++) {
+		if (strcmp(args[i], "from") == 0 && i + 1 < nargs) {
+			if (parse_from(args[++i], ip, sizeof(ip), &prefix) < 0) {
+				fprintf(stderr, "invalid prefix: %s\n", args[i]);
+				return 1;
+			}
+			have_from = 1;
+		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0x7FFFFFFF, &table) < 0) {
+				fprintf(stderr, "invalid table: %s\n", args[i]);
+				return 1;
+			}
+			have_table = 1;
+		} else if (strcmp(args[i], "priority") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts.priority) < 0) {
+				fprintf(stderr, "invalid priority: %s\n", args[i]);
+				return 1;
+			}
+			opts.has_priority = 1;
+		} else {
+			fprintf(stderr, "unexpected argument: %s\n", args[i]);
+			return 1;
+		}
+	}
+
+	if (!have_from || !have_table) {
+		fprintf(stderr, "usage: tundra-ip rule add from <prefix> table <id> "
+		                "[priority <n>]\n");
+		return 1;
+	}
+
+	return rule_add(ip, prefix, table, &opts) < 0 ? 1 : 0;
+}
+
+static int cmd_rule_del(int flags, char **args, int nargs) {
+	(void)flags;
+
+	char ip[64];
+	int prefix = 0;
+	int have_from = 0;
+	unsigned int table = 0;
+	int have_table = 0;
+	struct rule_opts opts = {0};
+
+	for (int i = 0; i < nargs; i++) {
+		if (strcmp(args[i], "from") == 0 && i + 1 < nargs) {
+			if (parse_from(args[++i], ip, sizeof(ip), &prefix) < 0) {
+				fprintf(stderr, "invalid prefix: %s\n", args[i]);
+				return 1;
+			}
+			have_from = 1;
+		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0x7FFFFFFF, &table) < 0) {
+				fprintf(stderr, "invalid table: %s\n", args[i]);
+				return 1;
+			}
+			have_table = 1;
+		} else if (strcmp(args[i], "priority") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts.priority) < 0) {
+				fprintf(stderr, "invalid priority: %s\n", args[i]);
+				return 1;
+			}
+			opts.has_priority = 1;
+		} else {
+			fprintf(stderr, "unexpected argument: %s\n", args[i]);
+			return 1;
+		}
+	}
+
+	if (!have_from || !have_table) {
+		fprintf(stderr, "usage: tundra-ip rule del from <prefix> table <id> "
+		                "[priority <n>]\n");
+		return 1;
+	}
+
+	return rule_del(ip, prefix, table, &opts) < 0 ? 1 : 0;
+}
+
+static int cmd_rule_show(int flags, char **args, int nargs) {
+	(void)flags;
+	(void)args;
+	(void)nargs;
+	return rule_show() < 0 ? 1 : 0;
+}
+
 struct flag_def {
 	const char *name;
 	int bit;
@@ -457,6 +563,9 @@ static const struct command commands[] = {
     {"route", "replace", 0, cmd_route_replace},
     {"route", "del", 0, cmd_route_del},
     {"route", "flush", FLAG_ALL, cmd_route_flush},
+    {"rule", "add", 0, cmd_rule_add},
+    {"rule", "del", 0, cmd_rule_del},
+    {"rule", "show", 0, cmd_rule_show},
 };
 
 static void print_flag_names(int mask) {

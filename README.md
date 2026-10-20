@@ -5,7 +5,7 @@ addresses, and routes by speaking netlink directly to the kernel.
 
 `tundra-ip` is Tundra's own equivalent of `ip` (iproute2): the tool that
 configures and inspects the network at layer 1. It reads and modifies
-interfaces, addresses, and routing tables.
+interfaces, addresses, routing rules, and routing tables.
 
 ## Syntax philosophy
 
@@ -65,6 +65,15 @@ tundra-ip route flush on <interface> [table <id>] [--all]
   is directly connected.
 - `route flush` clears the `main` table by default; `--all` clears the
   interface's routes in every table.
+
+
+### rule
+
+```
+tundra-ip rule show
+tundra-ip rule add from <prefix> table <id> [priority <n>]
+tundra-ip rule del from <prefix> table <id> [priority <n>]
+```
 
 ### link
 

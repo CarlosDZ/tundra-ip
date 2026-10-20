@@ -4,6 +4,7 @@
 #include "addr.h"
 #include "link.h"
 #include "route.h"
+#include "rule.h"
 #include "status.h"
 
 #endif
