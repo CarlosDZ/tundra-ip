@@ -68,31 +68,66 @@ static int cmd_status(int flags, char **args, int nargs) {
 }
 
 static int parse_addr_args(char **args, int nargs, char *ip_out, size_t ip_size,
-                           int *prefix_out, const char **if_out,
-                           int allow_metric, int *has_metric_out,
-                           unsigned int *metric_out) {
+                           int *prefix_out, const char **if_out, int allow_opts,
+                           struct addr_opts *opts) {
 	if (nargs < 3 || strcmp(args[1], "on") != 0)
 		return -1;
-	if (split_prefix(args[0], ip_out, ip_size, prefix_out) < 0)
-		return -1;
+	if (split_prefix(args[0], ip_out, ip_size, prefix_out) < 0) {
+		fprintf(stderr, "missing prefix: %s (expected IP/prefix)\n", args[0]);
+		return -2;
+	}
 	*if_out = args[2];
 
-	*has_metric_out = 0;
-	*metric_out = 0;
+	opts->has_metric = 0;
+	opts->metric = 0;
+	opts->has_lifetime = 0;
+	opts->valid = 0;
+	opts->preferred = 0;
 
-	if (nargs == 3)
-		return 0;
+	int have_valid = 0, have_preferred = 0;
 
-	if (nargs == 5 && allow_metric && strcmp(args[3], "metric") == 0) {
-		if (parse_uint(args[4], 0, 0xFFFFFFFF, metric_out) < 0) {
-			fprintf(stderr, "invalid metric: %s\n", args[4]);
-			return -2;
+	for (int i = 3; i < nargs; i++) {
+		if (!allow_opts)
+			return -1;
+
+		if (strcmp(args[i], "metric") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts->metric) < 0) {
+				fprintf(stderr, "invalid metric: %s\n", args[i]);
+				return -2;
+			}
+			opts->has_metric = 1;
+		} else if (strcmp(args[i], "valid") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts->valid) < 0) {
+				fprintf(stderr, "invalid valid lifetime: %s\n", args[i]);
+				return -2;
+			}
+			have_valid = 1;
+		} else if (strcmp(args[i], "preferred") == 0 && i + 1 < nargs) {
+			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts->preferred) < 0) {
+				fprintf(stderr, "invalid preferred lifetime: %s\n", args[i]);
+				return -2;
+			}
+			have_preferred = 1;
+		} else {
+			return -1;
 		}
-		*has_metric_out = 1;
-		return 0;
 	}
 
-	return -1;
+	if (have_preferred && !have_valid) {
+		fprintf(stderr, "preferred lifetime requires valid\n");
+		return -2;
+	}
+	if (have_valid) {
+		if (!have_preferred)
+			opts->preferred = opts->valid;
+		if (opts->preferred > opts->valid) {
+			fprintf(stderr, "preferred lifetime must be <= valid\n");
+			return -2;
+		}
+		opts->has_lifetime = 1;
+	}
+
+	return 0;
 }
 
 static int cmd_addr_add(int flags, char **args, int nargs) {
@@ -100,18 +135,37 @@ static int cmd_addr_add(int flags, char **args, int nargs) {
 	char ip[64];
 	int prefix;
 	const char *ifname;
-	int has_metric;
-	unsigned int metric;
+	struct addr_opts opts = {0};
 	int r = parse_addr_args(args, nargs, ip, sizeof(ip), &prefix, &ifname, 1,
-	                        &has_metric, &metric);
+	                        &opts);
 	if (r == -1) {
 		fprintf(stderr, "usage: tundra-ip addr add <IP>/<prefix> on "
-		                "<interface> [metric <n>]\n");
+		                "<interface> [metric <n>] [valid <s>] "
+		                "[preferred <s>]\n");
 		return 1;
 	}
 	if (r < 0)
 		return 1;
-	return addr_add(ip, prefix, ifname, has_metric, metric) < 0 ? 1 : 0;
+	return addr_add(ip, prefix, ifname, &opts) < 0 ? 1 : 0;
+}
+
+static int cmd_addr_replace(int flags, char **args, int nargs) {
+	(void)flags;
+	char ip[64];
+	int prefix;
+	const char *ifname;
+	struct addr_opts opts = {0};
+	int r = parse_addr_args(args, nargs, ip, sizeof(ip), &prefix, &ifname, 1,
+	                        &opts);
+	if (r == -1) {
+		fprintf(stderr, "usage: tundra-ip addr replace <IP>/<prefix> on "
+		                "<interface> [metric <n>] [valid <s>] "
+		                "[preferred <s>]\n");
+		return 1;
+	}
+	if (r < 0)
+		return 1;
+	return addr_replace(ip, prefix, ifname, &opts) < 0 ? 1 : 0;
 }
 
 static int cmd_addr_del(int flags, char **args, int nargs) {
@@ -119,10 +173,9 @@ static int cmd_addr_del(int flags, char **args, int nargs) {
 	char ip[64];
 	int prefix;
 	const char *ifname;
-	int has_metric;
-	unsigned int metric;
+	struct addr_opts opts = {0};
 	int r = parse_addr_args(args, nargs, ip, sizeof(ip), &prefix, &ifname, 0,
-	                        &has_metric, &metric);
+	                        &opts);
 	if (r != 0) {
 		fprintf(stderr,
 		        "usage: tundra-ip addr del <IP>/<prefix> on <interface>\n");
@@ -140,25 +193,6 @@ static int cmd_addr_flush(int flags, char **args, int nargs) {
 	}
 
 	return addr_flush(args[1]) < 0 ? 1 : 0;
-}
-
-static int cmd_addr_replace(int flags, char **args, int nargs) {
-	(void)flags;
-	char ip[64];
-	int prefix;
-	const char *ifname;
-	int has_metric;
-	unsigned int metric;
-	int r = parse_addr_args(args, nargs, ip, sizeof(ip), &prefix, &ifname, 1,
-	                        &has_metric, &metric);
-	if (r == -1) {
-		fprintf(stderr, "usage: tundra-ip addr replace <IP>/<prefix> on "
-		                "<interface> [metric <n>]\n");
-		return 1;
-	}
-	if (r < 0)
-		return 1;
-	return addr_replace(ip, prefix, ifname, has_metric, metric) < 0 ? 1 : 0;
 }
 
 static int cmd_link_up(int flags, char **args, int nargs) {

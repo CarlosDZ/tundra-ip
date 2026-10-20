@@ -1,6 +1,6 @@
 # Template file for 'tundra-ip'
 pkgname=tundra-ip
-version=1.3
+version=1.4
 revision=0
 build_style=gnu-makefile
 short_desc="Low-level network configuration tool developed for Tundra OS"

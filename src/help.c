@@ -18,8 +18,10 @@ struct object_help {
 
 static const struct action_help addr_actions[] = {
     {"addr show [--verbose]"},
-    {"addr add <IP>/<prefix> on <interface> [metric <n>]"},
-    {"addr replace <IP>/<prefix> on <interface> [metric <n>]"},
+    {"addr add <IP>/<prefix> on <interface> [metric <n>] [valid <s>] "
+     "[preferred <s>]"},
+    {"addr replace <IP>/<prefix> on <interface> [metric <n>] [valid <s>] "
+     "[preferred <s>]"},
     {"addr del <IP>/<prefix> on <interface>"},
     {"addr flush on <interface>"},
 };
