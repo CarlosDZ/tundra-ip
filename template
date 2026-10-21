@@ -1,6 +1,6 @@
 # Template file for 'tundra-ip'
 pkgname=tundra-ip
-version=1.6
+version=1.7
 revision=0
 build_style=gnu-makefile
 short_desc="Low-level network configuration tool developed for Tundra OS"
@@ -11,6 +11,7 @@ distfiles="https://github.com/CarlosDZ/tundra-ip/archive/refs/tags/v${version}_$
 checksum=@@CHECKSUM@@
 replaces="iproute2>=0"
 provides="iproute2-9999_1"
+conf_files="/etc/tundra/network/route_tables"
 
 post_install() {
 	ln -sf tundra-ip ${DESTDIR}/usr/bin/ip

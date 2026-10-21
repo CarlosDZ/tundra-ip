@@ -1,6 +1,6 @@
 #include "rule.h"
 #include "netlink.h"
-#include "routetable.h"
+#include "rttables.h"
 
 #include <arpa/inet.h>
 #include <linux/fib_rules.h>
@@ -91,7 +91,7 @@ static void print_rule(struct nlmsghdr *nlh, void *ctx) {
 	else
 		printf("from all ");
 
-	printf("lookup %s\n", route_table_name(table));
+	printf("lookup %s\n", rttables_name(table));
 }
 
 int rule_show(void) {

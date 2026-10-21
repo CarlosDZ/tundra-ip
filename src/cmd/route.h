@@ -10,11 +10,13 @@ struct route_opts {
 	const char *src;
 };
 
-int route_show(int verbose, int local, int table);
+int route_show(int verbose, int local, int mode, const unsigned int *ids,
+               int n_ids);
 int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
               int replace, const struct route_opts *opts);
 int route_del(const char *dst, int dst_len, const char *ifname,
               const struct route_opts *opts);
-int route_flush(const char *ifname, int all, int table);
+int route_flush(const char *ifname, int all, int mode, const unsigned int *ids,
+                int n_ids);
 
 #endif

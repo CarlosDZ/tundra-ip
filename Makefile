@@ -33,6 +33,7 @@ DESTDIR ?=
 install: $(TARGET)
 	install -Dm755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/$(TARGET)
 	install -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/$(TARGET)/LICENSE
+	install -Dm644 etc/route_tables $(DESTDIR)/etc/tundra/network/route_tables
 
 install-ip: install
 	ln -sf $(TARGET) $(DESTDIR)$(PREFIX)/bin/ip

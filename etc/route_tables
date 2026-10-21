@@ -1,0 +1,11 @@
+# Tundra routing table names — /etc/tundra/network/route_tables
+#
+# Assign names to routing table ids, optionally grouped:
+#
+#   wan = 100
+#   vpn {
+#       tailscale = 55
+#   }
+#
+# Reference a grouped table as <group>.<table> (e.g. vpn.tailscale).
+# Names cannot be only digits. Comments start with #.

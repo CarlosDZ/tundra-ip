@@ -1,6 +1,7 @@
 #include "parser.h"
 #include "cmd/commands.h"
 #include "help.h"
+#include "rttables.h"
 
 #include <errno.h>
 #include <linux/rtnetlink.h>
@@ -41,6 +42,21 @@ static int split_prefix(const char *arg, char *addr_out, size_t size,
 	return 0;
 }
 
+static int parse_table(const char *arg, unsigned int *table_out,
+                       int allow_group) {
+	int r = rttables_resolve(arg, table_out);
+	if (r == 0)
+		return 0;
+	if (r == RTTABLES_GROUP) {
+		if (allow_group)
+			return RTTABLES_GROUP;
+		fprintf(stderr, "'%s' is a group, expected a table\n", arg);
+		return -1;
+	}
+	fprintf(stderr, "unknown table: %s\n", arg);
+	return -1;
+}
+
 static void print_version(void) { printf("tundra-ip %s\n", TUNDRA_IP_VERSION); }
 
 static int cmd_link_show(int flags, char **args, int nargs) {
@@ -56,20 +72,33 @@ static int cmd_addr_show(int flags, char **args, int nargs) {
 }
 
 static int cmd_route_show(int flags, char **args, int nargs) {
-	int table = -1;
+	int mode = -1;
+	unsigned int ids[64];
+	int n_ids = 0;
 
 	for (int i = 0; i < nargs; i++) {
 		if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
 			i++;
 			if (strcmp(args[i], "all") == 0) {
-				table = -2;
+				mode = -2;
 			} else {
 				unsigned int t;
-				if (parse_uint(args[i], 0, 0x7FFFFFFF, &t) < 0) {
-					fprintf(stderr, "invalid table: %s\n", args[i]);
+				int r = parse_table(args[i], &t, 1);
+				if (r == RTTABLES_GROUP) {
+					int count;
+					if (rttables_resolve_group(args[i], ids, 64, &count) < 0) {
+						fprintf(stderr, "unknown table: %s\n", args[i]);
+						return 1;
+					}
+					mode = 0;
+					n_ids = count;
+				} else if (r < 0) {
 					return 1;
+				} else {
+					mode = 0;
+					ids[0] = t;
+					n_ids = 1;
 				}
-				table = (int)t;
 			}
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
@@ -77,8 +106,10 @@ static int cmd_route_show(int flags, char **args, int nargs) {
 		}
 	}
 
-	return route_show(flags & FLAG_VERBOSE, flags & FLAG_LOCAL, table) < 0 ? 1
-	                                                                       : 0;
+	return route_show(flags & FLAG_VERBOSE, flags & FLAG_LOCAL, mode, ids,
+	                  n_ids) < 0
+	           ? 1
+	           : 0;
 }
 
 static int cmd_status(int flags, char **args, int nargs) {
@@ -282,10 +313,8 @@ static int parse_route_args(char **args, int nargs, const char **dst_out,
 			}
 			opts->has_metric = 1;
 		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
-			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts->table) < 0) {
-				fprintf(stderr, "invalid table: %s\n", args[i]);
+			if (parse_table(args[++i], &opts->table, 0) < 0)
 				return -2;
-			}
 			opts->has_table = 1;
 		} else if (strcmp(args[i], "src") == 0 && i + 1 < nargs) {
 			opts->src = args[++i];
@@ -381,10 +410,8 @@ static int cmd_route_del(int flags, char **args, int nargs) {
 		if (strcmp(args[i], "on") == 0 && i + 1 < nargs) {
 			ifname = args[++i];
 		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
-			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts.table) < 0) {
-				fprintf(stderr, "invalid table: %s\n", args[i]);
+			if (parse_table(args[++i], &opts.table, 0) < 0)
 				return 1;
-			}
 			opts.has_table = 1;
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
@@ -403,16 +430,30 @@ static int cmd_route_flush(int flags, char **args, int nargs) {
 	}
 
 	const char *ifname = args[1];
-	int table = -1;
+	int mode = -1;
+	unsigned int ids[64];
+	int n_ids = 0;
 
 	for (int i = 2; i < nargs; i++) {
 		if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
+			i++;
 			unsigned int t;
-			if (parse_uint(args[++i], 0, 0x7FFFFFFF, &t) < 0) {
-				fprintf(stderr, "invalid table: %s\n", args[i]);
+			int r = parse_table(args[i], &t, 1);
+			if (r == RTTABLES_GROUP) {
+				int count;
+				if (rttables_resolve_group(args[i], ids, 64, &count) < 0) {
+					fprintf(stderr, "unknown table: %s\n", args[i]);
+					return 1;
+				}
+				mode = 0;
+				n_ids = count;
+			} else if (r < 0) {
 				return 1;
+			} else {
+				mode = 0;
+				ids[0] = t;
+				n_ids = 1;
 			}
-			table = (int)t;
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
 			return 1;
@@ -420,7 +461,7 @@ static int cmd_route_flush(int flags, char **args, int nargs) {
 	}
 
 	int all = (flags & FLAG_ALL) ? 1 : 0;
-	return route_flush(ifname, all, table) < 0 ? 1 : 0;
+	return route_flush(ifname, all, mode, ids, n_ids) < 0 ? 1 : 0;
 }
 
 static int parse_from(const char *arg, char *ip_out, size_t size,
@@ -452,10 +493,8 @@ static int cmd_rule_add(int flags, char **args, int nargs) {
 			}
 			have_from = 1;
 		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
-			if (parse_uint(args[++i], 0, 0x7FFFFFFF, &table) < 0) {
-				fprintf(stderr, "invalid table: %s\n", args[i]);
+			if (parse_table(args[++i], &table, 0) < 0)
 				return 1;
-			}
 			have_table = 1;
 		} else if (strcmp(args[i], "priority") == 0 && i + 1 < nargs) {
 			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts.priority) < 0) {
@@ -496,10 +535,8 @@ static int cmd_rule_del(int flags, char **args, int nargs) {
 			}
 			have_from = 1;
 		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
-			if (parse_uint(args[++i], 0, 0x7FFFFFFF, &table) < 0) {
-				fprintf(stderr, "invalid table: %s\n", args[i]);
+			if (parse_table(args[++i], &table, 0) < 0)
 				return 1;
-			}
 			have_table = 1;
 		} else if (strcmp(args[i], "priority") == 0 && i + 1 < nargs) {
 			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts.priority) < 0) {

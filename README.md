@@ -50,14 +50,14 @@ tundra-ip addr flush   on <interface>
 ### route
 
 ```
-tundra-ip route show [--verbose] [--local] [table <id>|all]
-tundra-ip route add <net>/<prefix> [via <gateway>] on <interface> [metric <n>] [table <id>] [src <ip>]
-tundra-ip route add default via <gateway> on <interface> [metric <n>] [table <id>]
-tundra-ip route replace <net>/<prefix> [via <gateway>] on <interface> [metric <n>] [table <id>] [src <ip>]
-tundra-ip route replace default via <gateway> on <interface> [metric <n>] [table <id>]
-tundra-ip route del <net>/<prefix> [on <interface>] [table <id>]
-tundra-ip route del default [on <interface>] [table <id>]
-tundra-ip route flush on <interface> [table <id>] [--all]
+tundra-ip route show [--verbose] [--local] [table <table>|all]
+tundra-ip route add <net>/<prefix> [via <gateway>] on <interface> [metric <n>] [table <table>] [src <ip>]
+tundra-ip route add default via <gateway> on <interface> [metric <n>] [table <table>]
+tundra-ip route replace <net>/<prefix> [via <gateway>] on <interface> [metric <n>] [table <table>] [src <ip>]
+tundra-ip route replace default via <gateway> on <interface> [metric <n>] [table <table>]
+tundra-ip route del <net>/<prefix> [on <interface>] [table <table>]
+tundra-ip route del default [on <interface>] [table <table>]
+tundra-ip route flush on <interface> [table <table>] [--all]
 ```
 
 - `default` is a destination shorthand for `0.0.0.0/0`.
@@ -71,8 +71,8 @@ tundra-ip route flush on <interface> [table <id>] [--all]
 
 ```
 tundra-ip rule show
-tundra-ip rule add from <prefix> table <id> [priority <n>]
-tundra-ip rule del from <prefix> table <id> [priority <n>]
+tundra-ip rule add from <prefix> table <table> [priority <n>]
+tundra-ip rule del from <prefix> table <table> [priority <n>]
 ```
 
 ### link
@@ -83,6 +83,40 @@ tundra-ip link up      <interface>
 tundra-ip link down    <interface>
 tundra-ip link set mac <mac> on <interface>
 ```
+
+## Routing table names
+
+A routing table is referenced by its numeric id, by a reserved name
+(`main`, `local`, `default`), or by a name defined in the table map file at
+`/etc/tundra/network/route_tables`. In `show`, tables are displayed by name
+when they have one, otherwise by number.
+
+The map file assigns names to table ids, optionally grouped:
+
+```
+wan = 100
+lan = 101
+
+vpn {
+    wireguard = 52
+    tailscale = 55
+}
+```
+
+- A loose table is `<name> = <id>`.
+- A group is `<name> { ... }` containing tables; a table inside a group is
+  referenced as `<group>.<table>` (for example `vpn.tailscale`).
+- Names cannot be only digits (a bare number is always an id) and cannot
+  collide within the same level.
+- Reserved names (`main`/`local`/`default`) and ids cannot be redefined, and
+  each id maps to a single name.
+- Comments start with `#`.
+
+In `show` and `flush`, `<table>` may be a group name, which expands to all
+tables in the group (`route show table vpn` shows every table under `vpn`). In
+`add`, `replace`, `del` and `rule`, `<table>` must resolve to a single table (a
+group is rejected). Without the map file, only reserved names and numeric ids
+are accepted.
 
 ## Flags
 

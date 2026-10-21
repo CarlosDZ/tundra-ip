@@ -1,10 +1,10 @@
 #include "status.h"
-
 #include "addrtable.h"
 #include "color.h"
 #include "iface.h"
 #include "routetable.h"
 #include "rtnames.h"
+#include "rttables.h"
 
 #include <linux/if.h>
 #include <linux/if_addr.h>
@@ -190,7 +190,7 @@ int status_show(int verbose, int local) {
 				       scope_name(r->scope));
 				if (r->src[0] != '\0')
 					printf(" [src %s]", r->src);
-				printf(" [table %s]", route_table_name(r->table));
+				printf(" [table %s]", rttables_name(r->table));
 			}
 			printf("\n");
 		}

@@ -27,13 +27,13 @@ static const struct action_help addr_actions[] = {
 };
 
 static const struct action_help route_actions[] = {
-    {"route show [--verbose] [--local] [table <id>|all]"},
+    {"route show [--verbose] [--local] [table <table>|all]"},
     {"route add <net>/<prefix> [via <gw>] on <interface> [metric <n>] [table "
-     "<id>] [src <ip>]"},
+     "<table>] [src <ip>]"},
     {"route replace <net>/<prefix> [via <gw>] on <interface> [metric <n>] "
-     "[table <id>] [src <ip>]"},
-    {"route del <net>/<prefix> [on <interface>] [table <id>]"},
-    {"route flush on <interface> [table <id>] [--all]"},
+     "[table <table>] [src <ip>]"},
+    {"route del <net>/<prefix> [on <interface>] [table <table>]"},
+    {"route flush on <interface> [table <table>] [--all]"},
 };
 
 static const struct action_help link_actions[] = {
@@ -49,8 +49,8 @@ static const struct action_help status_actions[] = {
 
 static const struct action_help rule_actions[] = {
     {"rule show"},
-    {"rule add from <prefix> table <id> [priority <n>]"},
-    {"rule del from <prefix> table <id> [priority <n>]"},
+    {"rule add from <prefix> table <table> [priority <n>]"},
+    {"rule del from <prefix> table <table> [priority <n>]"},
 };
 
 static const struct object_help help_tree[] = {
