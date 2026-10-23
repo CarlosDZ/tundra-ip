@@ -1,4 +1,5 @@
 #include "rule.h"
+#include "exitcodes.h"
 #include "netlink.h"
 #include "rttables.h"
 
@@ -13,7 +14,7 @@ static int rule_modify(int type, int nl_flags, const char *src, int src_len,
 	struct in_addr srcaddr;
 	if (inet_pton(AF_INET, src, &srcaddr) != 1) {
 		fprintf(stderr, "invalid address: %s\n", src);
-		return -1;
+		return ERR_USAGE;
 	}
 
 	char buf[256];
@@ -95,5 +96,6 @@ static void print_rule(struct nlmsghdr *nlh, void *ctx) {
 }
 
 int rule_show(void) {
-	return netlink_dump(RTM_GETRULE, AF_INET, print_rule, NULL);
+	return netlink_dump(RTM_GETRULE, AF_INET, print_rule, NULL) < 0 ? ERR_FAIL
+	                                                                : EXIT_OK;
 }

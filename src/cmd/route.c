@@ -3,6 +3,7 @@
 #include "../util/iface.h"
 #include "../util/routetable.h"
 #include "../util/rtnames.h"
+#include "exitcodes.h"
 #include "rttables.h"
 
 #include <arpa/inet.h>
@@ -35,20 +36,6 @@ static int route_visible(const struct route_entry *r, int idx, int only_table,
                          int verbose, int local,
                          const struct table_filter *tf) {
 	if (r->oif != idx)
-		return 0;
-	if (!route_family_shown(r->family, verbose))
-		return 0;
-	if (!table_matches(tf, r->table, verbose, local))
-		return 0;
-	if (only_table != -1 && (int)r->table != only_table)
-		return 0;
-	return 1;
-}
-
-static int no_iface_visible(const struct route_entry *r, int only_table,
-                            int verbose, int local,
-                            const struct table_filter *tf) {
-	if (r->oif != -1)
 		return 0;
 	if (!route_family_shown(r->family, verbose))
 		return 0;
@@ -103,6 +90,43 @@ static void print_one_route(const struct route_entry *r, int verbose,
 	printf("\n");
 }
 
+static int no_iface_visible(const struct route_entry *r, int only_table,
+                            int verbose, int local,
+                            const struct table_filter *tf) {
+	if (r->oif != -1)
+		return 0;
+	if (!route_family_shown(r->family, verbose))
+		return 0;
+	if (!table_matches(tf, r->table, verbose, local))
+		return 0;
+	if (only_table != -1 && (int)r->table != only_table)
+		return 0;
+	return 1;
+}
+
+static void print_no_iface(int only_table, struct route_table *routes,
+                           int verbose, int local, const char *indent,
+                           const struct table_filter *tf) {
+	int has = 0;
+	for (int j = 0; j < routes->count; j++) {
+		if (no_iface_visible(&routes->items[j], only_table, verbose, local,
+		                     tf)) {
+			has = 1;
+			break;
+		}
+	}
+	if (!has)
+		return;
+
+	printf("%sno interface:\n", indent);
+
+	for (int j = 0; j < routes->count; j++) {
+		struct route_entry *r = &routes->items[j];
+		if (no_iface_visible(r, only_table, verbose, local, tf))
+			print_one_route(r, verbose, indent);
+	}
+}
+
 static void print_routes_by_iface(int only_table, struct iface_table *ifaces,
                                   struct route_table *routes, int verbose,
                                   int local, const char *indent,
@@ -130,36 +154,13 @@ static void print_routes_by_iface(int only_table, struct iface_table *ifaces,
 	}
 }
 
-static void print_no_iface(int only_table, struct route_table *routes,
-                           int verbose, int local, const char *indent,
-                           const struct table_filter *tf) {
-	int has = 0;
-	for (int j = 0; j < routes->count; j++) {
-		if (no_iface_visible(&routes->items[j], only_table, verbose, local,
-		                     tf)) {
-			has = 1;
-			break;
-		}
-	}
-	if (!has)
-		return;
-
-	printf("%sno interface:\n", indent);
-
-	for (int j = 0; j < routes->count; j++) {
-		struct route_entry *r = &routes->items[j];
-		if (no_iface_visible(r, only_table, verbose, local, tf))
-			print_one_route(r, verbose, indent);
-	}
-}
-
 int route_show(int verbose, int local, int mode, const unsigned int *ids,
                int n_ids) {
 	struct iface_table ifaces;
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct route_table routes;
@@ -167,7 +168,7 @@ int route_show(int verbose, int local, int mode, const unsigned int *ids,
 	if (route_table_load(&routes) < 0) {
 		route_table_free(&routes);
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct table_filter tf = {mode, ids, n_ids};
@@ -204,16 +205,15 @@ int route_show(int verbose, int local, int mode, const unsigned int *ids,
 
 	route_table_free(&routes);
 	iface_table_free(&ifaces);
-	return 0;
+	return EXIT_OK;
 }
-
 int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
               int replace, const struct route_opts *opts) {
 	struct iface_table ifaces;
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 	int ifindex = -1;
 	for (int i = 0; i < ifaces.count; i++)
@@ -224,7 +224,7 @@ int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
 	iface_table_free(&ifaces);
 	if (ifindex == -1) {
 		fprintf(stderr, "interface not found: %s\n", ifname);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct in_addr dstaddr;
@@ -232,7 +232,7 @@ int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
 	if (!is_default) {
 		if (inet_pton(AF_INET, dst, &dstaddr) != 1) {
 			fprintf(stderr, "invalid address: %s\n", dst);
-			return -1;
+			return ERR_USAGE;
 		}
 	}
 
@@ -241,7 +241,7 @@ int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
 	if (has_gw) {
 		if (inet_pton(AF_INET, gw, &gwaddr) != 1) {
 			fprintf(stderr, "invalid gateway: %s\n", gw);
-			return -1;
+			return ERR_USAGE;
 		}
 	}
 
@@ -249,7 +249,7 @@ int route_add(const char *dst, int dst_len, const char *gw, const char *ifname,
 	if (opts->has_src) {
 		if (inet_pton(AF_INET, opts->src, &srcaddr) != 1) {
 			fprintf(stderr, "invalid source: %s\n", opts->src);
-			return -1;
+			return ERR_USAGE;
 		}
 	}
 
@@ -303,7 +303,7 @@ int route_del(const char *dst, int dst_len, const char *ifname,
 	if (!is_default) {
 		if (inet_pton(AF_INET, dst, &dstaddr) != 1) {
 			fprintf(stderr, "invalid address: %s\n", dst);
-			return -1;
+			return ERR_USAGE;
 		}
 	}
 
@@ -313,7 +313,7 @@ int route_del(const char *dst, int dst_len, const char *ifname,
 		iface_table_init(&ifaces);
 		if (iface_table_load(&ifaces) < 0) {
 			iface_table_free(&ifaces);
-			return -1;
+			return ERR_FAIL;
 		}
 		for (int i = 0; i < ifaces.count; i++)
 			if (strcmp(ifaces.items[i].name, ifname) == 0) {
@@ -323,7 +323,7 @@ int route_del(const char *dst, int dst_len, const char *ifname,
 		iface_table_free(&ifaces);
 		if (ifindex == -1) {
 			fprintf(stderr, "interface not found: %s\n", ifname);
-			return -1;
+			return ERR_FAIL;
 		}
 	}
 
@@ -362,7 +362,7 @@ int route_flush(const char *ifname, int all, int mode, const unsigned int *ids,
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 	int ifindex = -1;
 	for (int i = 0; i < ifaces.count; i++)
@@ -373,17 +373,17 @@ int route_flush(const char *ifname, int all, int mode, const unsigned int *ids,
 	iface_table_free(&ifaces);
 	if (ifindex == -1) {
 		fprintf(stderr, "interface not found: %s\n", ifname);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct route_table routes;
 	route_table_init(&routes);
 	if (route_table_load(&routes) < 0) {
 		route_table_free(&routes);
-		return -1;
+		return ERR_FAIL;
 	}
 
-	int ret = 0;
+	int ret = EXIT_OK;
 	for (int i = 0; i < routes.count; i++) {
 		struct route_entry *r = &routes.items[i];
 		if (r->oif != ifindex)
@@ -408,8 +408,9 @@ int route_flush(const char *ifname, int all, int mode, const unsigned int *ids,
 		struct route_opts opts = {0};
 		opts.has_table = 1;
 		opts.table = r->table;
-		if (route_del(dst, r->dst_len, ifname, &opts) < 0)
-			ret = -1;
+		int rr = route_del(dst, r->dst_len, ifname, &opts);
+		if (rr < 0)
+			ret = rr;
 	}
 
 	route_table_free(&routes);

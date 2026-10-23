@@ -1,4 +1,5 @@
 #include "link.h"
+#include "../exitcodes.h"
 #include "color.h"
 #include "iface.h"
 #include "netlink.h"
@@ -216,19 +217,19 @@ int link_show(int verbose) {
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	int fd = netlink_open();
 	if (fd < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	if (netlink_send_dump_req(fd, RTM_GETLINK, AF_UNSPEC) < 0) {
 		close(fd);
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct link_ctx lc = {.ifaces = &ifaces, .verbose = verbose};
@@ -236,7 +237,7 @@ int link_show(int verbose) {
 
 	close(fd);
 	iface_table_free(&ifaces);
-	return ret;
+	return ret < 0 ? ERR_FAIL : EXIT_OK;
 }
 
 static int link_set_state(const char *ifname, int up) {
@@ -244,7 +245,7 @@ static int link_set_state(const char *ifname, int up) {
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 	int ifindex = -1;
 	for (int i = 0; i < ifaces.count; i++)
@@ -256,7 +257,7 @@ static int link_set_state(const char *ifname, int up) {
 
 	if (ifindex == -1) {
 		fprintf(stderr, "interface not found: %s\n", ifname);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	char buf[256];
@@ -284,14 +285,14 @@ int link_set_mac(const char *ifname, const char *macstr) {
 	unsigned char mac[6];
 	if (parse_mac(macstr, mac) < 0) {
 		fprintf(stderr, "invalid MAC address: %s\n", macstr);
-		return -1;
+		return ERR_USAGE;
 	}
 
 	struct iface_table ifaces;
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 	int ifindex = -1;
 	for (int i = 0; i < ifaces.count; i++)
@@ -303,7 +304,7 @@ int link_set_mac(const char *ifname, const char *macstr) {
 
 	if (ifindex == -1) {
 		fprintf(stderr, "interface not found: %s\n", ifname);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	char buf[256];

@@ -1,6 +1,7 @@
 #include "status.h"
 #include "addrtable.h"
 #include "color.h"
+#include "exitcodes.h"
 #include "iface.h"
 #include "routetable.h"
 #include "rtnames.h"
@@ -85,7 +86,7 @@ int status_show(int verbose, int local) {
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct addr_table addrs;
@@ -93,7 +94,7 @@ int status_show(int verbose, int local) {
 	if (addr_table_load(&addrs) < 0) {
 		addr_table_free(&addrs);
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct route_table routes;
@@ -102,7 +103,7 @@ int status_show(int verbose, int local) {
 		route_table_free(&routes);
 		addr_table_free(&addrs);
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	for (int i = 0; i < ifaces.count; i++) {
@@ -199,5 +200,5 @@ int status_show(int verbose, int local) {
 	route_table_free(&routes);
 	addr_table_free(&addrs);
 	iface_table_free(&ifaces);
-	return 0;
+	return EXIT_OK;
 }

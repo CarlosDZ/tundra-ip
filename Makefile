@@ -3,7 +3,7 @@ VERSION = $(shell grep '^version=' metapkg | cut -d= -f2)
 
 TUNDRA_STD = -std=c11
 TUNDRA_DEFS = -D_GNU_SOURCE -DTUNDRA_IP_VERSION=\"$(VERSION)\"
-TUNDRA_INC = -Isrc/net -Isrc/util -Isrc/cmd
+TUNDRA_INC = -Isrc -Isrc/net -Isrc/util -Isrc/cmd
 
 CFLAGS ?= -Wall -Wextra -O2
 

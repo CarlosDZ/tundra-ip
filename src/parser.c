@@ -1,5 +1,6 @@
 #include "parser.h"
 #include "cmd/commands.h"
+#include "exitcodes.h"
 #include "help.h"
 #include "rttables.h"
 
@@ -8,6 +9,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static int map_exit(int r) {
+	if (r == ERR_USAGE)
+		return EXIT_USAGE;
+	if (r < 0)
+		return EXIT_FAIL;
+	return EXIT_OK;
+}
 
 static int parse_uint(const char *s, unsigned int min, unsigned int max,
                       unsigned int *out) {
@@ -62,13 +71,13 @@ static void print_version(void) { printf("tundra-ip %s\n", TUNDRA_IP_VERSION); }
 static int cmd_link_show(int flags, char **args, int nargs) {
 	(void)args;
 	(void)nargs;
-	return link_show(flags & FLAG_VERBOSE) < 0 ? 1 : 0;
+	return map_exit(link_show(flags & FLAG_VERBOSE));
 }
 
 static int cmd_addr_show(int flags, char **args, int nargs) {
 	(void)args;
 	(void)nargs;
-	return addr_show(flags & FLAG_VERBOSE) < 0 ? 1 : 0;
+	return map_exit(addr_show(flags & FLAG_VERBOSE));
 }
 
 static int cmd_route_show(int flags, char **args, int nargs) {
@@ -88,12 +97,12 @@ static int cmd_route_show(int flags, char **args, int nargs) {
 					int count;
 					if (rttables_resolve_group(args[i], ids, 64, &count) < 0) {
 						fprintf(stderr, "unknown table: %s\n", args[i]);
-						return 1;
+						return EXIT_USAGE;
 					}
 					mode = 0;
 					n_ids = count;
 				} else if (r < 0) {
-					return 1;
+					return EXIT_USAGE;
 				} else {
 					mode = 0;
 					ids[0] = t;
@@ -102,7 +111,7 @@ static int cmd_route_show(int flags, char **args, int nargs) {
 			}
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
-			return 1;
+			return EXIT_USAGE;
 		}
 	}
 
@@ -115,7 +124,7 @@ static int cmd_route_show(int flags, char **args, int nargs) {
 static int cmd_status(int flags, char **args, int nargs) {
 	(void)args;
 	(void)nargs;
-	return status_show(flags & FLAG_VERBOSE, flags & FLAG_LOCAL) < 0 ? 1 : 0;
+	return map_exit(status_show(flags & FLAG_VERBOSE, flags & FLAG_LOCAL));
 }
 
 static int parse_addr_args(char **args, int nargs, char *ip_out, size_t ip_size,
@@ -193,11 +202,11 @@ static int cmd_addr_add(int flags, char **args, int nargs) {
 		fprintf(stderr, "usage: tundra-ip addr add <IP>/<prefix> on "
 		                "<interface> [metric <n>] [valid <s>] "
 		                "[preferred <s>]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 	if (r < 0)
-		return 1;
-	return addr_add(ip, prefix, ifname, &opts) < 0 ? 1 : 0;
+		return EXIT_USAGE;
+	return map_exit(addr_add(ip, prefix, ifname, &opts));
 }
 
 static int cmd_addr_replace(int flags, char **args, int nargs) {
@@ -212,11 +221,11 @@ static int cmd_addr_replace(int flags, char **args, int nargs) {
 		fprintf(stderr, "usage: tundra-ip addr replace <IP>/<prefix> on "
 		                "<interface> [metric <n>] [valid <s>] "
 		                "[preferred <s>]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 	if (r < 0)
-		return 1;
-	return addr_replace(ip, prefix, ifname, &opts) < 0 ? 1 : 0;
+		return EXIT_USAGE;
+	return map_exit(addr_replace(ip, prefix, ifname, &opts));
 }
 
 static int cmd_addr_del(int flags, char **args, int nargs) {
@@ -230,9 +239,9 @@ static int cmd_addr_del(int flags, char **args, int nargs) {
 	if (r != 0) {
 		fprintf(stderr,
 		        "usage: tundra-ip addr del <IP>/<prefix> on <interface>\n");
-		return 1;
+		return EXIT_USAGE;
 	}
-	return addr_del(ip, prefix, ifname) < 0 ? 1 : 0;
+	return map_exit(addr_del(ip, prefix, ifname));
 }
 
 static int cmd_addr_flush(int flags, char **args, int nargs) {
@@ -240,28 +249,28 @@ static int cmd_addr_flush(int flags, char **args, int nargs) {
 
 	if (nargs != 2 || strcmp(args[0], "on") != 0) {
 		fprintf(stderr, "usage: tundra-ip addr flush on <interface>\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 
-	return addr_flush(args[1]) < 0 ? 1 : 0;
+	return map_exit(addr_flush(args[1]));
 }
 
 static int cmd_link_up(int flags, char **args, int nargs) {
 	(void)flags;
 	if (nargs != 1) {
 		fprintf(stderr, "usage: tundra-ip link up <interface>\n");
-		return 1;
+		return EXIT_USAGE;
 	}
-	return link_up(args[0]) < 0 ? 1 : 0;
+	return map_exit(link_up(args[0]));
 }
 
 static int cmd_link_down(int flags, char **args, int nargs) {
 	(void)flags;
 	if (nargs != 1) {
 		fprintf(stderr, "usage: tundra-ip link down <interface>\n");
-		return 1;
+		return EXIT_USAGE;
 	}
-	return link_down(args[0]) < 0 ? 1 : 0;
+	return map_exit(link_down(args[0]));
 }
 
 static int cmd_link_set_mac(int flags, char **args, int nargs) {
@@ -271,13 +280,13 @@ static int cmd_link_set_mac(int flags, char **args, int nargs) {
 		if (nargs != 4 || strcmp(args[2], "on") != 0) {
 			fprintf(stderr,
 			        "usage: tundra-ip link set mac <mac> on <interface>\n");
-			return 1;
+			return EXIT_USAGE;
 		}
-		return link_set_mac(args[3], args[1]) < 0 ? 1 : 0;
+		return map_exit(link_set_mac(args[3], args[1]));
 	}
 
 	fprintf(stderr, "usage: tundra-ip link set mac <mac> on <interface>\n");
-	return 1;
+	return EXIT_USAGE;
 }
 
 static int parse_route_args(char **args, int nargs, const char **dst_out,
@@ -352,12 +361,12 @@ static int cmd_route_add(int flags, char **args, int nargs) {
 		fprintf(stderr,
 		        "usage: tundra-ip route add <net>/<prefix>|default [via <gw>] "
 		        "on <interface> [metric <n>] [table <id>] [src <ip>]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 	if (r < 0)
-		return 1;
+		return EXIT_USAGE;
 
-	return route_add(dst, prefix, gw, ifname, 0, &opts) < 0 ? 1 : 0;
+	return map_exit(route_add(dst, prefix, gw, ifname, 0, &opts));
 }
 
 static int cmd_route_replace(int flags, char **args, int nargs) {
@@ -375,12 +384,12 @@ static int cmd_route_replace(int flags, char **args, int nargs) {
 		fprintf(stderr, "usage: tundra-ip route replace <net>/<prefix>|default "
 		                "[via <gw>] on <interface> [metric <n>] [table <id>] "
 		                "[src <ip>]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 	if (r < 0)
-		return 1;
+		return EXIT_USAGE;
 
-	return route_add(dst, prefix, gw, ifname, 1, &opts) < 0 ? 1 : 0;
+	return map_exit(route_add(dst, prefix, gw, ifname, 1, &opts));
 }
 
 static int cmd_route_del(int flags, char **args, int nargs) {
@@ -389,7 +398,7 @@ static int cmd_route_del(int flags, char **args, int nargs) {
 	if (nargs < 1) {
 		fprintf(stderr, "usage: tundra-ip route del <net>/<prefix>|default "
 		                "[on <interface>] [table <id>]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 
 	const char *dst = NULL;
@@ -399,7 +408,7 @@ static int cmd_route_del(int flags, char **args, int nargs) {
 		if (split_prefix(args[0], netbuf, sizeof(netbuf), &prefix) < 0) {
 			fprintf(stderr, "missing prefix: %s (expected net/prefix)\n",
 			        args[0]);
-			return 1;
+			return EXIT_USAGE;
 		}
 		dst = netbuf;
 	}
@@ -411,22 +420,22 @@ static int cmd_route_del(int flags, char **args, int nargs) {
 			ifname = args[++i];
 		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
 			if (parse_table(args[++i], &opts.table, 0) < 0)
-				return 1;
+				return EXIT_USAGE;
 			opts.has_table = 1;
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
-			return 1;
+			return EXIT_USAGE;
 		}
 	}
 
-	return route_del(dst, prefix, ifname, &opts) < 0 ? 1 : 0;
+	return map_exit(route_del(dst, prefix, ifname, &opts));
 }
 
 static int cmd_route_flush(int flags, char **args, int nargs) {
 	if (nargs < 2 || strcmp(args[0], "on") != 0) {
 		fprintf(stderr, "usage: tundra-ip route flush on <interface> "
 		                "[table <id>] [--all]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 
 	const char *ifname = args[1];
@@ -443,12 +452,12 @@ static int cmd_route_flush(int flags, char **args, int nargs) {
 				int count;
 				if (rttables_resolve_group(args[i], ids, 64, &count) < 0) {
 					fprintf(stderr, "unknown table: %s\n", args[i]);
-					return 1;
+					return EXIT_USAGE;
 				}
 				mode = 0;
 				n_ids = count;
 			} else if (r < 0) {
-				return 1;
+				return EXIT_USAGE;
 			} else {
 				mode = 0;
 				ids[0] = t;
@@ -456,12 +465,12 @@ static int cmd_route_flush(int flags, char **args, int nargs) {
 			}
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
-			return 1;
+			return EXIT_USAGE;
 		}
 	}
 
 	int all = (flags & FLAG_ALL) ? 1 : 0;
-	return route_flush(ifname, all, mode, ids, n_ids) < 0 ? 1 : 0;
+	return map_exit(route_flush(ifname, all, mode, ids, n_ids));
 }
 
 static int parse_from(const char *arg, char *ip_out, size_t size,
@@ -489,32 +498,32 @@ static int cmd_rule_add(int flags, char **args, int nargs) {
 		if (strcmp(args[i], "from") == 0 && i + 1 < nargs) {
 			if (parse_from(args[++i], ip, sizeof(ip), &prefix) < 0) {
 				fprintf(stderr, "invalid prefix: %s\n", args[i]);
-				return 1;
+				return EXIT_USAGE;
 			}
 			have_from = 1;
 		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
 			if (parse_table(args[++i], &table, 0) < 0)
-				return 1;
+				return EXIT_USAGE;
 			have_table = 1;
 		} else if (strcmp(args[i], "priority") == 0 && i + 1 < nargs) {
 			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts.priority) < 0) {
 				fprintf(stderr, "invalid priority: %s\n", args[i]);
-				return 1;
+				return EXIT_USAGE;
 			}
 			opts.has_priority = 1;
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
-			return 1;
+			return EXIT_USAGE;
 		}
 	}
 
 	if (!have_from || !have_table) {
 		fprintf(stderr, "usage: tundra-ip rule add from <prefix> table <id> "
 		                "[priority <n>]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 
-	return rule_add(ip, prefix, table, &opts) < 0 ? 1 : 0;
+	return map_exit(rule_add(ip, prefix, table, &opts));
 }
 
 static int cmd_rule_del(int flags, char **args, int nargs) {
@@ -531,39 +540,39 @@ static int cmd_rule_del(int flags, char **args, int nargs) {
 		if (strcmp(args[i], "from") == 0 && i + 1 < nargs) {
 			if (parse_from(args[++i], ip, sizeof(ip), &prefix) < 0) {
 				fprintf(stderr, "invalid prefix: %s\n", args[i]);
-				return 1;
+				return EXIT_USAGE;
 			}
 			have_from = 1;
 		} else if (strcmp(args[i], "table") == 0 && i + 1 < nargs) {
 			if (parse_table(args[++i], &table, 0) < 0)
-				return 1;
+				return EXIT_USAGE;
 			have_table = 1;
 		} else if (strcmp(args[i], "priority") == 0 && i + 1 < nargs) {
 			if (parse_uint(args[++i], 0, 0xFFFFFFFF, &opts.priority) < 0) {
 				fprintf(stderr, "invalid priority: %s\n", args[i]);
-				return 1;
+				return EXIT_USAGE;
 			}
 			opts.has_priority = 1;
 		} else {
 			fprintf(stderr, "unexpected argument: %s\n", args[i]);
-			return 1;
+			return EXIT_USAGE;
 		}
 	}
 
 	if (!have_from || !have_table) {
 		fprintf(stderr, "usage: tundra-ip rule del from <prefix> table <id> "
 		                "[priority <n>]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 
-	return rule_del(ip, prefix, table, &opts) < 0 ? 1 : 0;
+	return map_exit(rule_del(ip, prefix, table, &opts));
 }
 
 static int cmd_rule_show(int flags, char **args, int nargs) {
 	(void)flags;
 	(void)args;
 	(void)nargs;
-	return rule_show() < 0 ? 1 : 0;
+	return map_exit(rule_show());
 }
 
 struct flag_def {
@@ -647,13 +656,13 @@ int parse_and_dispatch(int argc, char *argv[]) {
 				fprintf(stderr, "unknown option %s. Known options: ", argv[i]);
 				print_flag_names(~0);
 				fprintf(stderr, "\n");
-				return 1;
+				return EXIT_USAGE;
 			}
 		} else if (argv[i][0] == '-' && argv[i][1] != '\0') {
 			fprintf(stderr, "unknown option %s. Known options: ", argv[i]);
 			print_flag_names(~0);
 			fprintf(stderr, "\n");
-			return 1;
+			return EXIT_USAGE;
 		} else {
 			pos[npos++] = argv[i];
 		}
@@ -666,7 +675,7 @@ int parse_and_dispatch(int argc, char *argv[]) {
 
 	if (npos < 1) {
 		fprintf(stderr, "usage: tundra-ip <command> [options]\n");
-		return 1;
+		return EXIT_USAGE;
 	}
 
 	for (size_t c = 0; c < sizeof(commands) / sizeof(commands[0]); c++) {
@@ -696,7 +705,7 @@ int parse_and_dispatch(int argc, char *argv[]) {
 				else
 					fprintf(stderr, "none");
 				fprintf(stderr, "\n");
-				return 1;
+				return EXIT_USAGE;
 			}
 			char **cmd_args = pos + arg_offset;
 			int cmd_nargs = npos - arg_offset;
@@ -705,5 +714,5 @@ int parse_and_dispatch(int argc, char *argv[]) {
 	}
 
 	fprintf(stderr, "unknown command: %s %s\n", pos[0], pos[1]);
-	return 1;
+	return EXIT_USAGE;
 }

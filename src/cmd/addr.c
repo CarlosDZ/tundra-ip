@@ -1,4 +1,5 @@
 #include "addr.h"
+#include "../exitcodes.h"
 #include "../net/netlink.h"
 #include "../util/addrtable.h"
 #include "../util/rtnames.h"
@@ -57,7 +58,7 @@ int addr_show(int verbose) {
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct addr_table addrs;
@@ -65,7 +66,7 @@ int addr_show(int verbose) {
 	if (addr_table_load(&addrs) < 0) {
 		addr_table_free(&addrs);
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	for (int i = 0; i < ifaces.count; i++) {
@@ -110,7 +111,7 @@ int addr_show(int verbose) {
 
 	addr_table_free(&addrs);
 	iface_table_free(&ifaces);
-	return 0;
+	return EXIT_OK;
 }
 
 static int addr_modify(int type, int nl_flags, const char *ip, int prefixlen,
@@ -119,7 +120,7 @@ static int addr_modify(int type, int nl_flags, const char *ip, int prefixlen,
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 	int ifindex = -1;
 	for (int i = 0; i < ifaces.count; i++)
@@ -131,13 +132,13 @@ static int addr_modify(int type, int nl_flags, const char *ip, int prefixlen,
 
 	if (ifindex == -1) {
 		fprintf(stderr, "interface not found: %s\n", ifname);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct in_addr addr;
 	if (inet_pton(AF_INET, ip, &addr) != 1) {
 		fprintf(stderr, "invalid address: %s\n", ip);
-		return -1;
+		return ERR_USAGE;
 	}
 
 	char buf[256];
@@ -192,7 +193,7 @@ int addr_flush(const char *ifname) {
 	iface_table_init(&ifaces);
 	if (iface_table_load(&ifaces) < 0) {
 		iface_table_free(&ifaces);
-		return -1;
+		return ERR_FAIL;
 	}
 	int ifindex = -1;
 	for (int i = 0; i < ifaces.count; i++)
@@ -204,17 +205,17 @@ int addr_flush(const char *ifname) {
 
 	if (ifindex == -1) {
 		fprintf(stderr, "interface not found: %s\n", ifname);
-		return -1;
+		return ERR_FAIL;
 	}
 
 	struct addr_table addrs;
 	addr_table_init(&addrs);
 	if (addr_table_load(&addrs) < 0) {
 		addr_table_free(&addrs);
-		return -1;
+		return ERR_FAIL;
 	}
 
-	int ret = 0;
+	int ret = EXIT_OK;
 	for (int i = 0; i < addrs.count; i++) {
 		struct addr_entry *a = &addrs.items[i];
 		if (a->ifindex != ifindex)
