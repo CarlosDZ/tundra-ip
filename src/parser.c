@@ -115,10 +115,8 @@ static int cmd_route_show(int flags, char **args, int nargs) {
 		}
 	}
 
-	return route_show(flags & FLAG_VERBOSE, flags & FLAG_LOCAL, mode, ids,
-	                  n_ids) < 0
-	           ? 1
-	           : 0;
+	return map_exit(
+	    route_show(flags & FLAG_VERBOSE, flags & FLAG_LOCAL, mode, ids, n_ids));
 }
 
 static int cmd_status(int flags, char **args, int nargs) {
@@ -713,6 +711,9 @@ int parse_and_dispatch(int argc, char *argv[]) {
 		}
 	}
 
-	fprintf(stderr, "unknown command: %s %s\n", pos[0], pos[1]);
+	if (npos >= 2)
+		fprintf(stderr, "unknown command: %s %s\n", pos[0], pos[1]);
+	else
+		fprintf(stderr, "unknown command: %s\n", pos[0]);
 	return EXIT_USAGE;
 }
