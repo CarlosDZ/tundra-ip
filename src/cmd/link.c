@@ -10,7 +10,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <unistd.h>
 
 struct link_ctx {
 	struct iface_table *ifaces;
@@ -227,7 +226,6 @@ int link_show(int verbose) {
 	}
 
 	if (netlink_send_dump_req(fd, RTM_GETLINK, AF_UNSPEC) < 0) {
-		close(fd);
 		iface_table_free(&ifaces);
 		return ERR_FAIL;
 	}
@@ -235,7 +233,6 @@ int link_show(int verbose) {
 	struct link_ctx lc = {.ifaces = &ifaces, .verbose = verbose};
 	int ret = netlink_recv_dump(fd, print_link, &lc);
 
-	close(fd);
 	iface_table_free(&ifaces);
 	return ret < 0 ? ERR_FAIL : EXIT_OK;
 }

@@ -6,7 +6,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef RTTABLES_PATH
 #define RTTABLES_PATH "/etc/tundra/network/route_tables"
+#endif
 
 struct rt_table {
 	char name[32];
@@ -23,6 +25,8 @@ static int n_tables;
 static struct rt_group *groups;
 static int n_groups;
 static int loaded;
+static char *raw;
+static size_t raw_len;
 
 static int find_group(const char *name) {
 	for (int i = 0; i < n_groups; i++)
@@ -67,10 +71,35 @@ static int is_reserved(const char *name) {
 	       strcmp(name, "default") == 0;
 }
 
+void rttables_preload(void) {
+	FILE *f = fopen(RTTABLES_PATH, "r");
+	if (f == NULL)
+		return;
+
+	size_t cap = 0;
+	for (;;) {
+		if (raw_len == cap) {
+			cap = cap ? cap * 2 : 4096;
+			char *tmp = realloc(raw, cap);
+			if (tmp == NULL)
+				break;
+			raw = tmp;
+		}
+		size_t n = fread(raw + raw_len, 1, cap - raw_len, f);
+		if (n == 0)
+			break;
+		raw_len += n;
+	}
+
+	fclose(f);
+}
+
 static void rttables_load(void) {
 	loaded = 1;
 
-	FILE *f = fopen(RTTABLES_PATH, "r");
+	if (raw_len == 0)
+		return;
+	FILE *f = fmemopen(raw, raw_len, "r");
 	if (f == NULL)
 		return;
 

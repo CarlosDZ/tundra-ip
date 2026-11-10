@@ -7,7 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <unistd.h>
 
 void iface_table_init(struct iface_table *t) {
 	t->items = NULL;
@@ -102,14 +101,10 @@ int iface_table_load(struct iface_table *t) {
 	if (fd < 0)
 		return -1;
 
-	if (netlink_send_dump_req(fd, RTM_GETLINK, AF_UNSPEC) < 0) {
-		close(fd);
+	if (netlink_send_dump_req(fd, RTM_GETLINK, AF_UNSPEC) < 0)
 		return -1;
-	}
 
-	int ret = netlink_recv_dump(fd, collect_iface, t);
-	close(fd);
-	return ret;
+	return netlink_recv_dump(fd, collect_iface, t);
 }
 
 void iface_table_free(struct iface_table *t) {

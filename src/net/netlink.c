@@ -1,19 +1,29 @@
 #include "netlink.h"
 
+#include <errno.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <unistd.h>
+
+static int nl_fd = -1;
+static int nl_errno = ENOTCONN;
+
+int netlink_init(void) {
+	nl_fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE);
+	if (nl_fd < 0)
+		nl_errno = errno;
+	return nl_fd;
+}
 
 int netlink_open(void) {
-	int fd = socket(AF_NETLINK, SOCK_RAW, NETLINK_ROUTE);
-	if (fd < 0) {
+	if (nl_fd < 0) {
+		errno = nl_errno;
 		perror("socket opening error");
 		return -1;
 	}
-	return fd;
+	return nl_fd;
 }
 
 int netlink_send_dump_req(int fd, int type, int family) {
@@ -78,14 +88,10 @@ int netlink_dump(int type, int family,
 	if (fd < 0)
 		return -1;
 
-	if (netlink_send_dump_req(fd, type, family) < 0) {
-		close(fd);
+	if (netlink_send_dump_req(fd, type, family) < 0)
 		return -1;
-	}
 
-	int ret = netlink_recv_dump(fd, callback, ctx);
-	close(fd);
-	return ret;
+	return netlink_recv_dump(fd, callback, ctx);
 }
 
 int netlink_add_attr(struct nlmsghdr *nlh, size_t maxlen, int type,
@@ -112,14 +118,11 @@ int netlink_send_change(struct nlmsghdr *nlh) {
 
 	if (send(fd, nlh, nlh->nlmsg_len, 0) < 0) {
 		perror("send error");
-		close(fd);
 		return -1;
 	}
 
 	char buf[4096];
 	ssize_t len = recv(fd, buf, sizeof(buf), 0);
-	close(fd);
-
 	if (len < 0) {
 		perror("recv error");
 		return -1;

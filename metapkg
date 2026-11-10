@@ -1,6 +1,7 @@
 name=tundra-ip
 author=CarlosDZ
-version=1.7_1
-v_date=2026-10-23
+version=1.8_0
+v_date=2026-11-10
 license=GPL-3.0-or-later
+depends=libcap-progs libseccomp
 description=Low-level network configuration tool developed for Tundra OS

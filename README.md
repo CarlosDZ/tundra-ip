@@ -22,7 +22,23 @@ iproute2 alongside. The `ip`-compatible forms are documented separately in
 
 - Linux (uses `NETLINK_ROUTE`).
 - Read commands (`show`, `status`) run as a normal user.
-- Write commands (`add`, `del`, `flush`, `up`, `down`, `set`) require root.
+- Write commands (`add`, `replace`, `del`, `flush`, `up`, `down`, `set`) require
+  `CAP_NET_ADMIN`: root, or the file capability described in
+  [Privileges](#privileges).
+- Linked against `libseccomp`.
+
+## Privileges
+
+- The package marks the binary with `setcap cap_net_admin+ei`, from the xbps
+  `INSTALL` script at the root of this repository (`make install` does not set
+  it). The capability is
+  inheritable, not permitted: it only becomes active for a caller that already
+  carries `CAP_NET_ADMIN` in its inheritable set (the `tundra-networkd` tree).
+  Any other user gets a plain binary that can only read.
+- Root runs it as before.
+- At startup, before reading the command line, it opens its netlink socket,
+  drops every capability except `CAP_NET_ADMIN`, sets `no_new_privs` and loads
+  a seccomp filter. Any system call outside the filter kills the process.
 
 ## Usage
 
