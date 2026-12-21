@@ -100,6 +100,32 @@ tundra-ip link down    <interface>
 tundra-ip link set mac <mac> on <interface>
 ```
 
+`link show` prints one line per interface: index, name, state, MAC
+(`MACLESS` without one), link type and flags, then, when they apply:
+
+| Field | Meaning |
+|-------|---------|
+| `master <interface>` | The bridge or bond it belongs to |
+| `kind <kind>` | The kind of a virtual interface (`IFLA_INFO_KIND`): `bridge`, `veth`, `tun`, `wireguard`… A physical one has none |
+| `by <creator> (deduced)` | Who created it, deduced from its kind and name: the kernel does not keep it. A `veth` or `tun` on a bridge goes with the bridge |
+
+```
+4 - docker0       UP      02:42:ac:11:00:01 ethernet  <BROADCAST, MULTICAST> kind bridge by docker (deduced)
+6 - vnet0         UNKNOWN fe:54:00:59:cb:29 ethernet  <BROADCAST, MULTICAST> master virbr0 kind tun by libvirt (deduced)
+```
+
+| Creator | Kind and name |
+|---------|---------------|
+| `docker` | bridge `docker0`, `br-` and 12 hex digits |
+| `podman` | bridge `podman<n>`, `cni-podman<n>` |
+| `libvirt` | bridge `virbr<n>`; tun `vnet<n>`; tun or dummy `virbr<n>-nic` |
+| `lxc`, `lxd`, `incus` | bridge `lxcbr<n>`, `lxdbr<n>`, `incusbr<n>` |
+| `waydroid` | bridge `waydroid<n>` |
+| `virtualbox`, `vmware` | No kind, `vboxnet<n>`, `vmnet<n>` |
+| `tailscale`, `zerotier` | tun `tailscale<n>`, `zt…` |
+| `mullvad`, `nordvpn` | wireguard `wg<n>-mullvad`, `nordlynx` |
+| `kernel` | The fallback tunnels: `sit0`, `tunl0`, `gre0`, `gretap0`, `erspan0`, `ip6tnl0`, `ip6gre0`, `ip_vti0`, `ip6_vti0` |
+
 ## Routing table names
 
 A routing table is referenced by its numeric id, by a reserved name

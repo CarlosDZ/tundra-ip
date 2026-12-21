@@ -1,6 +1,7 @@
 #include "link.h"
 #include "../exitcodes.h"
 #include "color.h"
+#include "creator.h"
 #include "iface.h"
 #include "netlink.h"
 
@@ -101,6 +102,7 @@ static void print_link(struct nlmsghdr *nlh, void *ctx) {
 	int mac_len = 0;
 	int operstate = -1;
 	int master = -1;
+	char kind[16] = "";
 
 	while (RTA_OK(rta, rta_len)) {
 		switch (rta->rta_type) {
@@ -132,6 +134,9 @@ static void print_link(struct nlmsghdr *nlh, void *ctx) {
 		case IFLA_BROADCAST:
 			brd = RTA_DATA(rta);
 			brd_len = RTA_PAYLOAD(rta);
+			break;
+		case IFLA_LINKINFO:
+			iface_link_kind(rta, kind, sizeof(kind));
 			break;
 		}
 
@@ -186,13 +191,19 @@ static void print_link(struct nlmsghdr *nlh, void *ctx) {
 	}
 	printf(">");
 
-	if (master != -1) {
-		const char *mname = iface_table_lookup(ifaces, master);
-		if (mname)
-			printf(" master %s", mname);
-		else
-			printf(" master %d", master);
-	}
+	const struct iface *m =
+	    master != -1 ? iface_table_find(ifaces, master) : NULL;
+	if (m)
+		printf(" master %s", m->name);
+	else if (master != -1)
+		printf(" master %d", master);
+
+	if (kind[0])
+		printf(" kind %s", kind);
+	const char *creator = creator_guess(kind[0] ? kind : NULL, name,
+	                                    m ? m->kind : NULL, m ? m->name : NULL);
+	if (creator)
+		printf(" by %s (deduced)", creator);
 
 	if (verbose) {
 		printf("\n");

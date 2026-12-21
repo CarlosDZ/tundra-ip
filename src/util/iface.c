@@ -27,11 +27,28 @@ int iface_table_add(struct iface_table *t, const struct iface *e) {
 	return 0;
 }
 
-const char *iface_table_lookup(struct iface_table *t, int index) {
+const struct iface *iface_table_find(struct iface_table *t, int index) {
 	for (int i = 0; i < t->count; i++)
 		if (t->items[i].index == index)
-			return t->items[i].name;
+			return &t->items[i];
 	return NULL;
+}
+
+const char *iface_table_lookup(struct iface_table *t, int index) {
+	const struct iface *e = iface_table_find(t, index);
+	return e ? e->name : NULL;
+}
+
+void iface_link_kind(struct rtattr *linkinfo, char *kind, size_t size) {
+	struct rtattr *rta = RTA_DATA(linkinfo);
+	int len = RTA_PAYLOAD(linkinfo);
+	kind[0] = '\0';
+	while (RTA_OK(rta, len)) {
+		if (rta->rta_type == IFLA_INFO_KIND)
+			snprintf(kind, size, "%.*s", (int)RTA_PAYLOAD(rta),
+			         (char *)RTA_DATA(rta));
+		rta = RTA_NEXT(rta, len);
+	}
 }
 
 static void collect_iface(struct nlmsghdr *nlh, void *ctx) {
@@ -88,6 +105,9 @@ static void collect_iface(struct nlmsghdr *nlh, void *ctx) {
 				memcpy(e.broadcast, RTA_DATA(rta), 6);
 				e.has_broadcast = 1;
 			}
+			break;
+		case IFLA_LINKINFO:
+			iface_link_kind(rta, e.kind, sizeof(e.kind));
 			break;
 		}
 		rta = RTA_NEXT(rta, rta_len);
