@@ -41,7 +41,8 @@ $(TEST_BIN): FORCE
 		$(TUNDRA_LIBS)
 
 HDRS = $(wildcard src/*.h src/net/*.h src/util/*.h src/cmd/*.h)
-UNIT_FLAGS = -g -fsanitize=address,undefined -fno-omit-frame-pointer
+UNIT_FLAGS = -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+             -fno-omit-frame-pointer
 UNIT_TESTS = $(patsubst tests/unit/%.c,$(TEST_BUILD)/unit/%,$(wildcard tests/unit/*.c))
 
 $(TEST_BUILD)/unit/%: tests/unit/%.c tests/unit/test.h $(SRCS) $(HDRS)
